@@ -8,6 +8,7 @@ from typing import List, Optional, Union
 from PIL import Image
 from io import BytesIO
 import time
+import requests
 
 # Add config directory to path
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'config'))
@@ -97,31 +98,39 @@ class NanoBananaClient:
             print(f"❌ Error generating image: {str(e)}")
             raise
     
-    def edit_image(self, 
-                  image_path: str, 
-                  prompt: str, 
+    def edit_image(self,
+                  image_path: str,
+                  prompt: str,
                   output_filename: Optional[str] = None,
-                  save_to_disk: bool = True) -> Union[Image.Image, str]:
+                  save_to_disk: bool = True,
+                  image_url: Optional[str] = None) -> Union[Image.Image, str]:
         """
         Edit an existing image using a text prompt.
-        
+
         Args:
-            image_path (str): Path to the input image
+            image_path (str): Path to the input image (ignored if image_url is provided)
             prompt (str): Text description of the desired edits
             output_filename (Optional[str]): Filename to save the edited image.
                                            If None, will generate a timestamp-based name.
             save_to_disk (bool): Whether to save the image to disk
-            
+            image_url (Optional[str]): URL to download the image from (takes precedence over image_path)
+
         Returns:
-            Union[Image.Image, str]: PIL Image object if save_to_disk=False, 
+            Union[Image.Image, str]: PIL Image object if save_to_disk=False,
                                    file path if save_to_disk=True
         """
-        print(f"✏️  Editing image: {image_path}")
+        print(f"✏️  Editing image: {image_url if image_url else image_path}")
         print(f"📝 Edit instruction: '{prompt[:50]}{'...' if len(prompt) > 50 else ''}'")
-        
+
         try:
             # Load the input image
-            input_image = Image.open(image_path)
+            if image_url:
+                # Download image from URL
+                response = requests.get(image_url, timeout=30)
+                response.raise_for_status()
+                input_image = Image.open(BytesIO(response.content))
+            else:
+                input_image = Image.open(image_path)
             
             # Send both prompt and image to the API
             response = self.client.models.generate_content(

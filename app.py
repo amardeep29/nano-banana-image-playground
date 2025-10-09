@@ -382,21 +382,227 @@ def edit_image_tab():
     else:
         st.info("📁 Please upload an image or enter a Cloudinary URL to start editing.")
 
+def image_gallery_tab():
+    """Tab for browsing all images in Cloudinary"""
+    st.header("🖼️ Image Gallery")
+
+    if not st.session_state.cloudinary_initialized:
+        st.error("❌ Cloudinary not initialized. Please check your environment variables.")
+        return
+
+    # Initialize pagination state
+    if 'gallery_page_cursor' not in st.session_state:
+        st.session_state.gallery_page_cursor = None
+    if 'gallery_current_page' not in st.session_state:
+        st.session_state.gallery_current_page = 1
+
+    # Load client folders
+    folders_result = st.session_state.cloudinary_client.list_client_folders()
+
+    if not folders_result['success']:
+        st.error(f"❌ Failed to load client folders: {folders_result.get('error')}")
+        return
+
+    client_folders = folders_result.get('folders', [])
+
+    if not client_folders:
+        st.info("ℹ️ No client folders found in Cloudinary. Generate some images first!")
+        return
+
+    # Filters section
+    st.subheader("🔍 Filters")
+
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        selected_client = st.selectbox(
+            "Select Client Folder:",
+            options=client_folders,
+            key="gallery_client_selector"
+        )
+
+    with col2:
+        folder_type = st.selectbox(
+            "Image Type:",
+            options=["all", "generated", "edited"],
+            key="gallery_folder_type"
+        )
+
+    with col3:
+        images_per_page = st.selectbox(
+            "Images per page:",
+            options=[20, 30, 50],
+            index=1,
+            key="gallery_per_page"
+        )
+
+    # Date range filter
+    st.markdown("**Filter by Date Range** (optional)")
+    col_date1, col_date2 = st.columns(2)
+
+    with col_date1:
+        start_date = st.date_input(
+            "Start Date:",
+            value=None,
+            key="gallery_start_date"
+        )
+
+    with col_date2:
+        end_date = st.date_input(
+            "End Date:",
+            value=None,
+            key="gallery_end_date"
+        )
+
+    # Reset button
+    if st.button("🔄 Reset Filters & Reload"):
+        st.session_state.gallery_page_cursor = None
+        st.session_state.gallery_current_page = 1
+        st.rerun()
+
+    st.markdown("---")
+
+    # Load images
+    with st.spinner("📥 Loading images..."):
+        try:
+            # Convert dates to ISO format
+            start_date_str = start_date.isoformat() if start_date else None
+            end_date_str = end_date.isoformat() if end_date else None
+
+            images_result = st.session_state.cloudinary_client.list_images_paginated(
+                client_folder=selected_client,
+                folder_type=folder_type,
+                max_results=images_per_page,
+                next_cursor=st.session_state.gallery_page_cursor,
+                start_date=start_date_str,
+                end_date=end_date_str
+            )
+
+            if not images_result['success']:
+                st.error(f"❌ Failed to load images: {images_result.get('error')}")
+                return
+
+            images = images_result.get('images', [])
+            total_count = images_result.get('total_count', 0)
+            has_more = images_result.get('has_more', False)
+            next_cursor = images_result.get('next_cursor')
+
+            # Display count
+            st.info(f"📊 Showing {len(images)} images (Total in folder: {total_count})")
+
+            if not images:
+                st.warning("⚠️ No images found with the current filters.")
+                return
+
+            # Bulk export section
+            st.markdown("### 📋 Bulk Actions")
+            col_bulk1, col_bulk2 = st.columns([1, 3])
+
+            with col_bulk1:
+                if st.button("📤 Export All URLs"):
+                    # Create CSV content
+                    csv_content = "filename,url,width,height,created_at,public_id\n"
+                    for img in images:
+                        filename = img.get('public_id', '').split('/')[-1]
+                        url = img.get('secure_url', '')
+                        width = img.get('width', '')
+                        height = img.get('height', '')
+                        created = img.get('created_at', '')
+                        public_id = img.get('public_id', '')
+                        csv_content += f"{filename},{url},{width},{height},{created},{public_id}\n"
+
+                    st.download_button(
+                        label="💾 Download CSV",
+                        data=csv_content,
+                        file_name=f"cloudinary_export_{selected_client}_{int(time.time())}.csv",
+                        mime="text/csv"
+                    )
+
+            # Display images in grid
+            st.markdown("### 🖼️ Images")
+
+            # Create grid with 3 columns
+            for i in range(0, len(images), 3):
+                cols = st.columns(3)
+
+                for j, col in enumerate(cols):
+                    if i + j < len(images):
+                        img = images[i + j]
+
+                        with col:
+                            # Display image
+                            img_url = img.get('secure_url', '')
+                            st.image(img_url, use_container_width=True)
+
+                            # Image metadata
+                            filename = img.get('public_id', '').split('/')[-1]
+                            st.markdown(f"**{filename}**")
+
+                            # Dimensions
+                            width = img.get('width', 'N/A')
+                            height = img.get('height', 'N/A')
+                            st.caption(f"📏 {width} × {height}")
+
+                            # Date
+                            created_at = img.get('created_at', '')
+                            if created_at:
+                                # Parse and format date
+                                from datetime import datetime
+                                dt = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
+                                formatted_date = dt.strftime('%Y-%m-%d %H:%M')
+                                st.caption(f"📅 {formatted_date}")
+
+                            # Copy URL button
+                            st.code(img_url, language=None)
+
+                            # Info button
+                            with st.expander("ℹ️ Details"):
+                                st.json({
+                                    'public_id': img.get('public_id'),
+                                    'format': img.get('format'),
+                                    'bytes': img.get('bytes'),
+                                    'resource_type': img.get('resource_type')
+                                })
+
+            # Pagination controls
+            st.markdown("---")
+            col_prev, col_info, col_next = st.columns([1, 2, 1])
+
+            with col_prev:
+                if st.session_state.gallery_current_page > 1:
+                    if st.button("⬅️ Previous Page"):
+                        st.session_state.gallery_current_page -= 1
+                        st.session_state.gallery_page_cursor = None  # Reset to first page
+                        st.rerun()
+
+            with col_info:
+                st.markdown(f"**Page {st.session_state.gallery_current_page}**")
+
+            with col_next:
+                if has_more and next_cursor:
+                    if st.button("➡️ Next Page"):
+                        st.session_state.gallery_current_page += 1
+                        st.session_state.gallery_page_cursor = next_cursor
+                        st.rerun()
+
+        except Exception as e:
+            st.error(f"❌ Error loading gallery: {str(e)}")
+
 def session_gallery():
     """Display session gallery"""
     if st.session_state.generated_images:
         st.header("📸 Session Gallery")
-        
+
         for i, result in enumerate(reversed(st.session_state.generated_images)):
             with st.expander(f"{result['type'].title()} #{len(st.session_state.generated_images) - i}"):
                 col1, col2 = st.columns([1, 1])
-                
+
                 with col1:
                     if result['type'] == 'edited':
                         st.image(result['edited_image'], caption="Result", use_container_width=True)
                     else:
                         st.image(result['image'], caption="Generated Image", use_container_width=True)
-                
+
                 with col2:
                     st.write(f"**Prompt:** {result['prompt']}")
                     st.write(f"**Cloudinary URL:**")
@@ -432,16 +638,23 @@ def main():
     
     # Display cost information
     display_cost_info()
-    
+
     # Main tabs
-    tab1, tab2 = st.tabs(["✨ Generate Fresh Image", "🎨 Generate Product Mockup Image"])
-    
+    tab1, tab2, tab3 = st.tabs([
+        "✨ Generate Fresh Image",
+        "🎨 Generate Product Mockup Image",
+        "🖼️ Image Gallery"
+    ])
+
     with tab1:
         generate_image_tab()
-    
+
     with tab2:
         edit_image_tab()
-    
+
+    with tab3:
+        image_gallery_tab()
+
     # Session gallery (always visible at bottom)
     session_gallery()
     

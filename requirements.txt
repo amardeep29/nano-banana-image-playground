@@ -10,6 +10,9 @@ Pillow>=10.0.0
 # Web framework
 streamlit>=1.28.0
 
+# API server for n8n integration
+Flask>=3.0.0
+
 # Cloud storage
 cloudinary>=1.36.0
 
