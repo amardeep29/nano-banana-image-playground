@@ -9,7 +9,11 @@ import requests
 import re
 import time
 import json
+import os
 from typing import Optional
+
+# Get API server URL from environment variable or use localhost as fallback
+API_SERVER_URL = os.getenv('API_SERVER_URL', 'http://localhost:5001')
 
 # Page configuration
 st.set_page_config(
@@ -193,7 +197,9 @@ def sanitize_client_name(name: str) -> str:
     return name
 
 # API helper functions
-def check_client_exists(client_name: str, api_url: str = "http://localhost:5001") -> dict:
+def check_client_exists(client_name: str, api_url: str = None) -> dict:
+    if api_url is None:
+        api_url = API_SERVER_URL
     """Check if client folder exists via API"""
     try:
         response = requests.post(
@@ -205,7 +211,9 @@ def check_client_exists(client_name: str, api_url: str = "http://localhost:5001"
     except requests.RequestException as e:
         return {"success": False, "error": str(e)}
 
-def create_client_folders(client_name: str, api_url: str = "http://localhost:5001") -> dict:
+def create_client_folders(client_name: str, api_url: str = None) -> dict:
+    if api_url is None:
+        api_url = API_SERVER_URL
     """Create client folders via API"""
     try:
         response = requests.post(
@@ -217,7 +225,9 @@ def create_client_folders(client_name: str, api_url: str = "http://localhost:500
     except requests.RequestException as e:
         return {"success": False, "error": str(e)}
 
-def get_upload_config(client_name: str, api_url: str = "http://localhost:5001") -> dict:
+def get_upload_config(client_name: str, api_url: str = None) -> dict:
+    if api_url is None:
+        api_url = API_SERVER_URL
     """Get Cloudinary upload configuration via API"""
     try:
         response = requests.post(
@@ -518,7 +528,7 @@ def step_3_image_upload():
     st.write("")  # Spacing
 
     # Build the upload URL with parameters
-    upload_url = f"http://localhost:5001/upload?client={st.session_state.client_name}&cloud={config.get('cloud_name')}&preset={config.get('upload_preset')}&folder={config.get('folder')}"
+    upload_url = f"{API_SERVER_URL}/upload?client={st.session_state.client_name}&cloud={config.get('cloud_name')}&preset={config.get('upload_preset')}&folder={config.get('folder')}"
 
     # Create a clickable link button
     st.markdown(f"""

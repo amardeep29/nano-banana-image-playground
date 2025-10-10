@@ -183,6 +183,9 @@
         const cloudName = urlParams.get('cloud') || '';
         const folder = urlParams.get('folder') || '';
 
+        // Get API server URL (same origin as this page)
+        const apiServerUrl = window.location.origin;
+
         document.getElementById('client-name').textContent = clientName;
         document.getElementById('upload-path').textContent = folder;
 
@@ -235,7 +238,7 @@
         }
 
         async function getUploadSignature() {
-            const response = await fetch('http://localhost:5001/api/generate-signature', {
+            const response = await fetch(`${apiServerUrl}/api/generate-signature`, {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({folder: folder})
